@@ -13,11 +13,17 @@ class Mounts:
     inspection; callers can explicitly close temporary mounts before cleanup.
     """
 
-    def __init__(self, stage: GentooStage, context: BuildContext) -> None:
+    def __init__(
+        self,
+        stage: GentooStage,
+        context: BuildContext,
+        *,
+        preserve_on_failure: bool = True,
+    ) -> None:
         self.stage = stage
         self.context = context
         self.paths: list[Path] = []
-        context.own(self.close, preserve_on_failure=True)
+        context.own(self.close, preserve_on_failure=preserve_on_failure)
 
     def mount(self, destination: Path, *options: str) -> None:
         from ._files import safe_path
@@ -51,7 +57,8 @@ class ChrootEnvironmentStage(GentooStage):
 
     def execute(self, context: BuildContext) -> None:
         root = context.root
-        mounts = Mounts(self, context)
+        cached_repository = context.artifacts.get("cached-repository")
+        mounts = Mounts(self, context, preserve_on_failure=cached_repository is None)
         context.artifacts["chroot-mounts"] = mounts
         mounts.bind(Path("/dev"), root / "dev")
         mounts.bind(Path("/dev/pts"), root / "dev/pts")
@@ -60,6 +67,8 @@ class ChrootEnvironmentStage(GentooStage):
         mounts.bind(Path("/sys"), root / "sys")
         mounts.mount(root / "run", "-t", "tmpfs", "tmpfs")
         mounts.bind(Path("/var/db/repos"), root / "var/db/repos")
+        if isinstance(cached_repository, Path):
+            mounts.bind(cached_repository, root / "var/db/repos/gentoo")
         for source, destination in (
             ("distfiles", "distfiles"),
             (f"packages/{self.settings.variant}", "binpkgs"),

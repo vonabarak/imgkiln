@@ -14,13 +14,14 @@ from .packages import (
     MuslPackageInstallStage,
     PackageInstallStage,
 )
-from .repository import RepositoryStage
+from .repository import CachedRepositoryStage, RepositoryStage
 from .settings import Settings
 from .systemd import SystemdConfigurationStage
 from .workspace import WorkspaceStage
 
 __all__ = [
     "BootloaderStage",
+    "CachedRepositoryStage",
     "ChrootEnvironmentStage",
     "DiskStage",
     "ExistingImageStage",
