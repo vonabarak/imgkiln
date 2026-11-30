@@ -1,0 +1,2 @@
+include scripts/python_style.py
+recursive-include tests *.py
