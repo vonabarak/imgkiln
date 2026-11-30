@@ -4,6 +4,9 @@ Imgkiln composes disk-image recipes from ordered Python stages. The Gentoo
 backend handles package installation, filesystems, kernels, and bootloaders.
 It originated in [Corvus](https://github.com/vonabarak/corvus).
 
+The [image builder reference](docs/image-builder.md) covers the Python API,
+Gentoo stages, custom recipes, and bundling.
+
 Build a portable recipe archive with:
 
 ```sh
