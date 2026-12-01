@@ -10,8 +10,8 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = "BSD-3-Clause"
 
-[project.optional-dependencies]
-dev = ["pytest>=8", "ruff", "libcst"]
+[dependency-groups]
+dev = ["pytest>=8", "ruff", "libcst", "mypy"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -70,3 +70,18 @@ ignore = [
 "**/tests/**" = ["B011"]            # `assert False` is acceptable in tests
 "**/conftest.py" = ["F401"]         # fixtures are re-exported, not "unused"
 
+
+[tool.mypy]
+python_version = "3.10"
+mypy_path = "src"
+explicit_package_bases = true
+namespace_packages = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_no_return = true
+warn_unreachable = true
+no_implicit_optional = true
+strict = true
+disallow_any_explicit = true
+exclude = ["(^|/)\\.venv", "(^|/)_generated/"]

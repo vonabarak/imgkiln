@@ -18,5 +18,12 @@ Use `--include-module helper.py` to bundle a sibling recipe module. Planning
 requires only Python. Executing the Gentoo stages requires a native Gentoo
 builder with Portage, root privileges, and the recipe's system tools.
 
-For development, install `.[dev]` in `.venv` and run `make format`,
-`make check`, and `make test`. Licensed under BSD-3-Clause.
+For development, [install uv](https://docs.astral.sh/uv/getting-started/installation/)
+and run `make format`, `make check`, or `make test`. Each target uses uv to
+create or update `.venv` and install the development tools from `uv.lock`.
+`make check` runs the style checks and strict mypy type checking.
+Set `UV_PYTHON` to select a Python version, for example
+`UV_PYTHON=3.10 make test`. After changing dependencies, run `uv lock` and
+commit the updated lockfile.
+
+Licensed under BSD-3-Clause.

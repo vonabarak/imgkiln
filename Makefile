@@ -1,11 +1,12 @@
-PYTHON ?= .venv/bin/python
+UV ?= uv
 
 .PHONY: format check test
 format:
-	"$(PYTHON)" scripts/python_style.py
+	"$(UV)" run --locked python scripts/python_style.py
 
 check:
-	"$(PYTHON)" scripts/python_style.py --check
+	"$(UV)" run --locked python scripts/python_style.py --check
+	"$(UV)" run --locked python -m mypy src tests scripts
 
 test:
-	"$(PYTHON)" -m pytest
+	"$(UV)" run --locked python -m pytest

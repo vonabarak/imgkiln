@@ -10,7 +10,7 @@ from imgkiln.core import BuildContext
 from imgkiln.gentoo import CachedRepositoryStage, RepositoryStage, Settings
 
 
-def make_tree(path, stamp):
+def make_tree(path: Path, stamp: str) -> None:
     (path / "profiles").mkdir(parents=True)
     (path / "profiles/repo_name").write_text("gentoo\n")
     (path / "metadata").mkdir()
@@ -29,10 +29,15 @@ def make_tree(path, stamp):
         ("invalid", True),
     ],
 )
-def test_cached_repository(tmp_path, monkeypatch, age, refresh):
+def test_cached_repository(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    age: int | str | None,
+    refresh: bool,
+) -> None:
     now = 1800000000
 
-    def timestamp(age):
+    def timestamp(age: int) -> str:
         return format_datetime(datetime.fromtimestamp(now - age, timezone.utc))
 
     monkeypatch.setattr("imgkiln.gentoo.repository.time.time", lambda: now)
@@ -51,7 +56,7 @@ def test_cached_repository(tmp_path, monkeypatch, age, refresh):
         )
         current.symlink_to("tree-old")
 
-    def command(_context, *argv):
+    def command(_context: BuildContext, *argv: str) -> None:
         if argv[0] == "cp":
             shutil.copytree(argv[-2], argv[-1])
 
@@ -66,7 +71,9 @@ def test_cached_repository(tmp_path, monkeypatch, age, refresh):
 
 
 @pytest.mark.parametrize("operation", ["sync", "copy"])
-def test_failed_refresh_preserves_cache(tmp_path, monkeypatch, operation):
+def test_failed_refresh_preserves_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
     cache = tmp_path / "portage"
     make_tree(cache / "tree-old/gentoo", "invalid")
     current = cache / "current"
@@ -87,7 +94,9 @@ def test_failed_refresh_preserves_cache(tmp_path, monkeypatch, operation):
     assert len(list(cache.glob("tree-*"))) == (2 if operation == "copy" else 1)
 
 
-def test_legacy_repository_runs_both_sync_commands(tmp_path, monkeypatch):
+def test_legacy_repository_runs_both_sync_commands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     stage = RepositoryStage(Settings(Path("/dev/vdb"), tmp_path, None))
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     command = Mock()

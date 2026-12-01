@@ -9,13 +9,18 @@ import stat
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 from ..core import BuildContext
 from ..portage import PortageBackend
 from ._validation import validate_disk
 from .base import GentooStage
 from .settings import Settings
+
+
+class _BlockDevice(TypedDict, total=False):
+    mountpoints: list[str | None] | None
+    children: list["_BlockDevice"]
 
 
 def validate_native_profile(context: BuildContext, settings: Settings) -> None:
@@ -81,7 +86,7 @@ class WorkspaceStage(GentooStage):
             )
         )
 
-        def mounted(device: dict[str, Any]) -> bool:
+        def mounted(device: _BlockDevice) -> bool:
             return any(device.get("mountpoints") or []) or any(
                 mounted(child) for child in device.get("children", [])
             )

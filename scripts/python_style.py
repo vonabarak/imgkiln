@@ -8,31 +8,40 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Literal, cast
 
 import libcst as cst
+from libcst.metadata import CodeRange, PositionProvider
+
+StringFragment = cst.SimpleString | cst.FormattedString
+StringLiteral = StringFragment | cst.ConcatenatedString
 
 
 class StringStyle(cst.CSTTransformer):
     """Split multiline literal content while preserving docstrings and expressions."""
 
-    def __init__(self, positions, lines) -> None:
+    def __init__(
+        self, positions: dict[cst.CSTNode, CodeRange], lines: list[str]
+    ) -> None:
         self.docstrings: set[int] = set()
         self.positions = positions
         self.lines = lines
 
-    def indentation(self, node) -> str:
+    def indentation(self, node: cst.CSTNode) -> str:
         position = self.positions[node]
         line = self.lines[position.start.line - 1]
         return line[: len(line) - len(line.lstrip())]
 
     def leave_SimpleString(
         self, original: cst.SimpleString, updated: cst.SimpleString
-    ) -> cst.BaseExpression:
+    ) -> StringLiteral:
         if id(original) in self.docstrings:
             return updated
         value = original.evaluated_value
-        newline = b"\n" if isinstance(value, bytes) else "\n"
-        if newline not in value[:-1]:
+        has_newline = (
+            b"\n" in value[:-1] if isinstance(value, bytes) else "\n" in value[:-1]
+        )
+        if not has_newline:
             return updated
         parts = value.splitlines(keepends=True)
         return concatenate(
@@ -52,12 +61,12 @@ class StringStyle(cst.CSTTransformer):
 
     def leave_ConcatenatedString(
         self, original: cst.ConcatenatedString, updated: cst.ConcatenatedString
-    ) -> cst.BaseExpression:
+    ) -> StringLiteral:
         if id(original) in self.docstrings:
             return updated
-        leaves: list[cst.BaseString] = []
+        leaves: list[StringFragment] = []
 
-        def collect(node: cst.BaseString) -> None:
+        def collect(node: StringLiteral) -> None:
             if isinstance(node, cst.ConcatenatedString):
                 collect(node.left)
                 collect(node.right)
@@ -93,9 +102,9 @@ class StringStyle(cst.CSTTransformer):
             self.positions[literal] = self.positions[original]
             result = self.leave_SimpleString(literal, literal)
             return result if result is not literal else updated
-        fragments: list[cst.BaseString] = []
+        fragments: list[StringFragment] = []
 
-        def flatten(node: cst.BaseString) -> None:
+        def flatten(node: StringLiteral) -> None:
             if isinstance(node, cst.ConcatenatedString):
                 flatten(node.left)
                 flatten(node.right)
@@ -110,7 +119,7 @@ class StringStyle(cst.CSTTransformer):
                 else:
                     fragments.append(result.with_changes(lpar=[], rpar=[]))
 
-        def flatten_result(node: cst.BaseString) -> None:
+        def flatten_result(node: StringLiteral) -> None:
             if isinstance(node, cst.ConcatenatedString):
                 flatten_result(node.left)
                 flatten_result(node.right)
@@ -122,8 +131,8 @@ class StringStyle(cst.CSTTransformer):
 
     def leave_FormattedString(
         self, original: cst.FormattedString, updated: cst.FormattedString
-    ) -> cst.BaseExpression:
-        delimiter = updated.start[-1]
+    ) -> StringLiteral:
+        delimiter = cast(Literal["'", '"'], updated.start[-1])
         if len(updated.start) > 2:
             expressions = " ".join(
                 cst.Module([]).code_for_node(part)
@@ -167,9 +176,9 @@ class StringStyle(cst.CSTTransformer):
         )
 
 
-def concatenate(parts: list[cst.BaseString], indentation: str) -> cst.BaseExpression:
+def concatenate(parts: list[StringFragment], indentation: str) -> StringLiteral:
     """Place literal fragments on separate indented lines."""
-    result = parts[-1]
+    result: StringLiteral = parts[-1]
     for part in reversed(parts[:-1]):
         result = cst.ConcatenatedString(
             part,
@@ -201,7 +210,7 @@ def normalize(source: str) -> str:
     wrapper = cst.MetadataWrapper(cst.parse_module(source))
     module = wrapper.module
     transformer = StringStyle(
-        dict(wrapper.resolve(cst.metadata.PositionProvider)), source.splitlines()
+        dict(wrapper.resolve(PositionProvider)), source.splitlines()
     )
 
     class Docs(cst.CSTVisitor):
