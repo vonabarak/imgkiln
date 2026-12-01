@@ -68,6 +68,7 @@ class CloudInitStage(GentooStage):
                 "cloud-init.target",
                 "cloud-init-main.service",
                 "cloud-init-local.service",
+                "cloud-init-network.service",
                 "cloud-config.service",
                 "cloud-final.service",
                 "cloud-init-hotplugd.socket",

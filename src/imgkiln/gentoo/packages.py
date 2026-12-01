@@ -118,10 +118,8 @@ class GlibcPackageInstallStage(PackageInstallStage):
             "sys-apps/util-linux build\n"
             "sys-libs/pam -systemd\n"
         ))
-        try:
-            self.packages(context, self.bootstrap_atoms)
-        finally:
-            override.unlink()
+        self.packages(context, self.bootstrap_atoms)
+        override.unlink()
         self.packages(context, ("sys-apps/util-linux", "sys-libs/pam"))
 
 

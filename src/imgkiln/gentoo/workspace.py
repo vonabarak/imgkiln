@@ -15,6 +15,17 @@ from ..core import BuildContext
 from ..portage import PortageBackend
 from ._validation import validate_disk
 from .base import GentooStage
+from .settings import Settings
+
+
+def validate_native_profile(context: BuildContext, settings: Settings) -> None:
+    profile = Path("/etc/portage/make.profile").resolve()
+    expected = "musl" if settings.libc == "musl" else "no-multilib/systemd"
+    if expected not in str(profile):
+        raise ValueError(f"Builder must use native amd64 {expected} profile")
+    backend = PortageBackend(context.runner, Path("/"))
+    if not all(backend.installed(atom) for atom in settings.system_atoms):
+        raise ValueError("Builder libc/init does not match recipe")
 
 
 class WorkspaceStage(GentooStage):
@@ -23,6 +34,7 @@ class WorkspaceStage(GentooStage):
     Mount the corvus-cache virtiofs share when needed and register its cleanup.
     """
 
+    defer_native_validation = False
     scratch_directory = "/var/tmp"
 
     produces = frozenset({"workspace"})
@@ -32,13 +44,10 @@ class WorkspaceStage(GentooStage):
         if os.geteuid() != 0:
             raise ValueError("Run inside a disposable Gentoo builder VM as root")
         importlib.import_module("portage")
-        profile = Path("/etc/portage/make.profile").resolve()
-        expected = "musl" if self.settings.libc == "musl" else "no-multilib/systemd"
-        if expected not in str(profile) or os.uname().machine != "x86_64":
-            raise ValueError(f"Builder must use native amd64 {expected} profile")
-        backend = PortageBackend(context.runner, Path("/"))
-        if not all(backend.installed(atom) for atom in self.settings.system_atoms):
-            raise ValueError("Builder libc/init does not match recipe")
+        if os.uname().machine != "x86_64":
+            raise ValueError("Builder must use amd64")
+        if not self.defer_native_validation:
+            validate_native_profile(context, self.settings)
         if self.settings.libc == "musl" and not shutil.which("glib-compile-schemas"):
             raise ValueError("Missing native installation hook: glib-compile-schemas")
         if context.root == Path("/") or context.root.is_symlink():
@@ -88,7 +97,7 @@ class WorkspaceStage(GentooStage):
         def restore_umask() -> None:
             os.umask(previous_umask)
 
-        context.own(restore_umask)
+        context.own(restore_umask, preserve_on_failure=False)
         if shutil.which("cloud-init"):
             try:
                 self.command_string(context, "cloud-init status --wait")
@@ -111,7 +120,6 @@ class WorkspaceStage(GentooStage):
             )
             context.own(
                 lambda: self.command(context, "umount", str(self.settings.cache)),
-                preserve_on_failure=True,
             )
         for relative in (
             "distfiles",
@@ -122,11 +130,26 @@ class WorkspaceStage(GentooStage):
             (self.settings.cache / relative).mkdir(parents=True, exist_ok=True)
         lock = (self.settings.cache / "python-build.lock").open("a")
         fcntl.flock(lock, fcntl.LOCK_EX)
-        context.own(lock.close)
+        context.own(lock.close, preserve_on_failure=False)
         scratch = Path(
             tempfile.mkdtemp(prefix="corvus-python-", dir=self.scratch_directory)
         )
         scratch.chmod(0o755)
-        context.own(lambda: shutil.rmtree(scratch), preserve_on_failure=True)
+        context.own(lambda: shutil.rmtree(scratch))
         context.artifacts["scratch"] = scratch
         context.artifacts["workspace"] = self.settings.cache
+
+
+class CachedWorkspaceStage(WorkspaceStage):
+    """Run workspace preflight before the native profile is mounted."""
+
+    defer_native_validation = True
+
+
+class NativeBuilderProfileStage(GentooStage):
+    """Validate the native builder after the cached repository is mounted."""
+
+    requires = frozenset({"cached-repository"})
+
+    def execute(self, context: BuildContext) -> None:
+        validate_native_profile(context, self.settings)

@@ -61,8 +61,8 @@ def test_cached_repository(tmp_path, monkeypatch, age, refresh):
     assert current.is_symlink()
     assert (current / "gentoo").is_dir()
     assert context.artifacts["cached-repository"] == local
-    if refresh:
-        assert not (cache / "tree-old").exists()
+    if age is not None:
+        assert (cache / "tree-old/gentoo").is_dir()
 
 
 @pytest.mark.parametrize("operation", ["sync", "copy"])
@@ -84,7 +84,7 @@ def test_failed_refresh_preserves_cache(tmp_path, monkeypatch, operation):
         stage.sync_repository(BuildContext(tmp_path))
     assert current.readlink() == Path("tree-old")
     assert (current / "gentoo").is_dir()
-    assert list(cache.glob("tree-*")) == [cache / "tree-old"]
+    assert len(list(cache.glob("tree-*"))) == (2 if operation == "copy" else 1)
 
 
 def test_legacy_repository_runs_both_sync_commands(tmp_path, monkeypatch):
@@ -92,7 +92,9 @@ def test_legacy_repository_runs_both_sync_commands(tmp_path, monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     command = Mock()
     monkeypatch.setattr(stage, "command_string", command)
-    stage.sync_repository(BuildContext(tmp_path))
+    context = BuildContext(tmp_path)
+    stage.sync_repository(context)
+    context.close(failed=False)
     assert [call.args[1] for call in command.call_args_list] == [
         "emerge-webrsync -k",
         "emerge --sync",

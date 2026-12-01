@@ -85,41 +85,42 @@ class RepositoryStage(GentooStage):
         gemato = shutil.which("gemato")
         if gemato is None:
             raise ValueError("Missing prerequisite: gemato")
-        with tempfile.TemporaryDirectory(prefix="corvus-sync-") as directory:
-            adapter = Path(directory) / "gemato"
-            write(
-                adapter,
-                (
-                    "#!/bin/sh\n"
-                    "operation=$1\n"
-                    "shift\n"
-                    'exec "$CORVUS_GEMATO" "$operation" --no-wkd --keyserver "$PORTAGE_KEYSERVER" "$@"\n'
-                ),
-            )
-            adapter.chmod(0o755)
-            variables = {
-                "PATH": directory + os.pathsep + os.environ["PATH"],
-                "CORVUS_GEMATO": gemato,
-                "PORTAGE_KEYSERVER": os.environ.get(
-                    "PORTAGE_KEYSERVER", "hkps://keys.gentoo.org"
-                ),
-            }
-            for command in ("emerge-webrsync -k", "emerge --sync"):
-                for attempt in range(1, 4):
-                    try:
-                        self.command_string(context, command, **variables)
-                        break
-                    except subprocess.CalledProcessError:
-                        if attempt == 3:
-                            raise
-                        print(
-                            (
-                                f"{command} failed; retrying ({attempt + 1}/3) "
-                                "with key refresh and signature verification enabled."
-                            ),
-                            flush=True,
-                        )
-                        time.sleep(5)
+        directory = tempfile.mkdtemp(prefix="corvus-sync-")
+        context.own(lambda: shutil.rmtree(directory))
+        adapter = Path(directory) / "gemato"
+        write(
+            adapter,
+            (
+                "#!/bin/sh\n"
+                "operation=$1\n"
+                "shift\n"
+                'exec "$CORVUS_GEMATO" "$operation" --no-wkd --keyserver "$PORTAGE_KEYSERVER" "$@"\n'
+            ),
+        )
+        adapter.chmod(0o755)
+        variables = {
+            "PATH": directory + os.pathsep + os.environ["PATH"],
+            "CORVUS_GEMATO": gemato,
+            "PORTAGE_KEYSERVER": os.environ.get(
+                "PORTAGE_KEYSERVER", "hkps://keys.gentoo.org"
+            ),
+        }
+        for command in ("emerge-webrsync -k", "emerge --sync"):
+            for attempt in range(1, 4):
+                try:
+                    self.command_string(context, command, **variables)
+                    break
+                except subprocess.CalledProcessError:
+                    if attempt == 3:
+                        raise
+                    print(
+                        (
+                            f"{command} failed; retrying ({attempt + 1}/3) "
+                            "with key refresh and signature verification enabled."
+                        ),
+                        flush=True,
+                    )
+                    time.sleep(5)
 
 
 class CachedRepositoryStage(RepositoryStage):
@@ -157,27 +158,18 @@ class CachedRepositoryStage(RepositoryStage):
             if self.tree_age(destination) is None:
                 raise ValueError("Synced Gentoo repository lacks valid metadata")
             generation = Path(tempfile.mkdtemp(prefix="tree-", dir=cache))
-            try:
-                self.command(
-                    context,
-                    "cp",
-                    "-a",
-                    "--no-preserve=ownership",
-                    str(destination),
-                    str(generation / "gentoo"),
-                )
-                pointer = generation / "next"
-                pointer.symlink_to(generation.name)
-                pointer.replace(current)
-            except BaseException:
-                if not current.is_symlink() or current.readlink() != Path(
-                    generation.name
-                ):
-                    shutil.rmtree(generation)
-                raise
-            for old in cache.glob("tree-*"):
-                if old != generation and old.is_dir() and not old.is_symlink():
-                    shutil.rmtree(old)
+            self.command(
+                context,
+                "cp",
+                "-a",
+                "--no-preserve=ownership",
+                str(destination),
+                str(generation / "gentoo"),
+            )
+            pointer = generation / "next"
+            pointer.symlink_to(generation.name)
+            # Keep older generations mounted by retained build VMs intact.
+            pointer.replace(current)
         else:
             print("Reusing cached Gentoo repository", flush=True)
 

@@ -9,21 +9,15 @@ from .base import GentooStage
 class Mounts:
     """Acquire mounts and release them in reverse order, retaining failed unmounts.
 
-    One idempotent callback owns the group. A failed build can preserve it for
-    inspection; callers can explicitly close temporary mounts before cleanup.
+    The group stays mounted after failure. Finalization can close it before
+    cleaning the target image.
     """
 
-    def __init__(
-        self,
-        stage: GentooStage,
-        context: BuildContext,
-        *,
-        preserve_on_failure: bool = True,
-    ) -> None:
+    def __init__(self, stage: GentooStage, context: BuildContext) -> None:
         self.stage = stage
         self.context = context
         self.paths: list[Path] = []
-        context.own(self.close, preserve_on_failure=preserve_on_failure)
+        context.own(self.close)
 
     def mount(self, destination: Path, *options: str) -> None:
         from ._files import safe_path
@@ -58,7 +52,7 @@ class ChrootEnvironmentStage(GentooStage):
     def execute(self, context: BuildContext) -> None:
         root = context.root
         cached_repository = context.artifacts.get("cached-repository")
-        mounts = Mounts(self, context, preserve_on_failure=cached_repository is None)
+        mounts = Mounts(self, context)
         context.artifacts["chroot-mounts"] = mounts
         mounts.bind(Path("/dev"), root / "dev")
         mounts.bind(Path("/dev/pts"), root / "dev/pts")

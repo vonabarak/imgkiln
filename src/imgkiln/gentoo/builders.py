@@ -34,6 +34,7 @@ TOOLS = (
     "net-misc/curl",
     "app-arch/tar",
     "app-arch/xz-utils",
+    "app-text/build-docbook-catalog",
     "dev-libs/glib",
     "net-misc/openssh",
     "app-misc/ca-certificates",
@@ -109,16 +110,11 @@ class BuilderIdentityStage(FinalizeStage):
     def execute(self, context: BuildContext) -> None:
         self.reset_identity(context)
         view = Path(tempfile.mkdtemp(prefix="corvus-image-", dir="/run"))
-        mounted = False
-        try:
-            self.command(context, "mount", "--bind", str(context.root), str(view))
-            mounted = True
-            self.command(context, "mount", "--make-private", str(view))
-            self.clean(BuildContext(view))
-        finally:
-            if mounted:
-                self.command(context, "umount", str(view))
-            view.rmdir()
+        context.own(view.rmdir)
+        self.command(context, "mount", "--bind", str(context.root), str(view))
+        context.own(lambda: self.command(context, "umount", str(view)))
+        self.command(context, "mount", "--make-private", str(view))
+        self.clean(BuildContext(view))
         write(
             context.root / "etc/corvus-image-info",
             json.dumps(
@@ -176,19 +172,16 @@ class Stage3Stage(GentooStage):
             descriptor, name = tempfile.mkstemp(dir=archive.parent, prefix=".stage3-")
             os.close(descriptor)
             temporary = Path(name)
-            try:
-                with (
-                    urllib.request.urlopen(
-                        os.environ["MUSL_STAGE3_URL"], timeout=120
-                    ) as source,
-                    temporary.open("wb") as target,
-                ):
-                    shutil.copyfileobj(source, target)
-                if not verified(temporary):
-                    raise ValueError("Musl stage3 checksum mismatch")
-                temporary.replace(archive)
-            finally:
-                temporary.unlink(missing_ok=True)
+            with (
+                urllib.request.urlopen(
+                    os.environ["MUSL_STAGE3_URL"], timeout=120
+                ) as source,
+                temporary.open("wb") as target,
+            ):
+                shutil.copyfileobj(source, target)
+            if not verified(temporary):
+                raise ValueError("Musl stage3 checksum mismatch")
+            temporary.replace(archive)
         self.command(
             context,
             "tar",

@@ -17,11 +17,12 @@ from .packages import (
 from .repository import CachedRepositoryStage, RepositoryStage
 from .settings import Settings
 from .systemd import SystemdConfigurationStage
-from .workspace import WorkspaceStage
+from .workspace import CachedWorkspaceStage, NativeBuilderProfileStage, WorkspaceStage
 
 __all__ = [
     "BootloaderStage",
     "CachedRepositoryStage",
+    "CachedWorkspaceStage",
     "ChrootEnvironmentStage",
     "DiskStage",
     "ExistingImageStage",
@@ -30,6 +31,7 @@ __all__ = [
     "GlibcPackageInstallStage",
     "KernelStage",
     "MuslPackageInstallStage",
+    "NativeBuilderProfileStage",
     "OpenRCConfigurationStage",
     "PackageInstallStage",
     "RepositoryStage",

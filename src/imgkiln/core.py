@@ -55,8 +55,8 @@ class CommandRunner:
 class BuildContext:
     """Share the target root, command runner, artifacts, and cleanup callbacks.
 
-    Resources are released in reverse acquisition order. Callbacks marked
-    preserve_on_failure are skipped after a failed build to aid diagnosis.
+    Resources are released in reverse acquisition order after success.
+    Only process-local callbacks explicitly opted in run after failure.
     """
 
     root: Path
@@ -65,7 +65,7 @@ class BuildContext:
     resources: list[tuple[Callable[[], None], bool]] = field(default_factory=list)
 
     def own(
-        self, release: Callable[[], None], *, preserve_on_failure: bool = False
+        self, release: Callable[[], None], *, preserve_on_failure: bool = True
     ) -> None:
         self.resources.append((release, preserve_on_failure))
 
@@ -117,8 +117,8 @@ class ImageRecipe:
 class BuildManager:
     """Check stage ordering, validate prerequisites, and execute a recipe.
 
-    Each stage is verified immediately after execution. Resource cleanup runs
-    on success, failure, and interruption; stages are never reordered or resumed.
+    Each stage is verified immediately after execution. Failure and interruption
+    preserve guest resources for inspection.
     """
 
     def plan(self, recipe: ImageRecipe, context: BuildContext) -> list[str]:

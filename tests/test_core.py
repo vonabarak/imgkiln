@@ -43,8 +43,8 @@ def test_cleanup_continues_after_error() -> None:
 def test_failure_preserves_mount_but_releases_lock() -> None:
     context = BuildContext(Path("/unused"))
     released: list[str] = []
-    context.own(lambda: released.append("mount"), preserve_on_failure=True)
-    context.own(lambda: released.append("lock"))
+    context.own(lambda: released.append("mount"))
+    context.own(lambda: released.append("lock"), preserve_on_failure=False)
     context.close(failed=True)
     assert released == ["lock"]
 
@@ -66,7 +66,7 @@ def test_run_restores_signal_handlers_on_interrupt(tmp_path: Path) -> None:
     before = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGHUP)}
     with pytest.raises(KeyboardInterrupt):
         BuildManager().run(ImageRecipe([Interrupted()]), BuildContext(tmp_path))
-    assert released == [True]
+    assert not released
     assert all(signal.getsignal(sig) == handler for sig, handler in before.items())
 
 

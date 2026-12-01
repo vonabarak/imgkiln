@@ -90,20 +90,17 @@ class KernelStage(GentooStage):
             shutil.copyfile(source / path, context.root / "boot" / f"{name}-{release}")
         descriptor, temporary = tempfile.mkstemp(dir=archive.parent, prefix=".kernel-")
         os.close(descriptor)
-        try:
-            self.command(
-                context,
-                "tar",
-                "-czpf",
-                str(temporary),
-                "-C",
-                str(context.root),
-                f"boot/vmlinuz-{release}",
-                f"boot/System.map-{release}",
-                f"boot/config-{release}",
-                f"lib/modules/{release}",
-            )
-            Path(temporary).replace(archive)
-        finally:
-            Path(temporary).unlink(missing_ok=True)
+        self.command(
+            context,
+            "tar",
+            "-czpf",
+            str(temporary),
+            "-C",
+            str(context.root),
+            f"boot/vmlinuz-{release}",
+            f"boot/System.map-{release}",
+            f"boot/config-{release}",
+            f"lib/modules/{release}",
+        )
+        Path(temporary).replace(archive)
         context.artifacts["kernel"] = f"vmlinuz-{release}"

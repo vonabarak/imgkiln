@@ -65,10 +65,16 @@ directories remain accessible to non-root users even when the provisioning
 transport starts with umask `077`. Cleanup restores the caller's original umask.
 
 Resources registered through `context.own()` are released in reverse order.
-Cleanup runs on success, failure, and interruption. Gentoo mount callbacks use
-`preserve_on_failure=True` to leave the failed builder available for diagnosis;
-the shared cache lock is always released. `CommandRunner` runs each command in
-its own process group and terminates that group on timeout or interruption.
+Successful builds release guest resources before publication. Failed and
+interrupted builds keep their mounts and files for inspection. Mounts stay in
+the builder VM's main mount namespace. Only process-local state, such as the
+shared cache lock and the caller's umask, is released or restored on failure.
+`CommandRunner` terminates timed-out or interrupted command groups.
+
+Repository refreshes switch the current cache pointer only after the new tree
+is ready. Earlier generations remain available to retained build VMs that may
+still have them mounted. Remove old generations explicitly after those VMs
+are gone.
 
 ## Gentoo stages
 
@@ -279,7 +285,7 @@ before adding behavior.
   hooks. Finalization retires chroot mounts before cleanup; deletion rejects
   symlink ancestors and mounted subtrees so shared cache contents survive.
   `write`, `link` and `remove` are available from the Gentoo package for flavor
-  scripts. Root/ESP mounts retain the existing failure-preservation policy.
+  scripts.
 
 ## Bundle a recipe
 
